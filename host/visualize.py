@@ -52,6 +52,17 @@ def build_arm():
 
 
 PIVOT = np.array([2.35, 0.0, 0.0])  # center of the band
+
+# How the board sits on the wrist relative to the arm model (arm frame -> sensor frame).
+# z180: board turned around (sensor x points to the elbow). x180: board upside down.
+MOUNTS = {
+    "none": np.eye(3),
+    "z180": np.diag([-1.0, -1.0, 1.0]),
+    "x180": np.diag([1.0, -1.0, -1.0]),
+}
+# Constant world yaw so the hand starts pointing away from the camera (over-the-shoulder view).
+# Without this, a z180 mount draws the arm facing you, which reads as a mirror image.
+VIEWS = {"none": np.eye(3), "z180": np.diag([-1.0, -1.0, 1.0]), "x180": np.eye(3)}
 ARM = [(c - PIVOT, col) for c, col in build_arm()]
 
 
@@ -63,8 +74,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sim", action="store_true")
     ap.add_argument("--motion", action="store_true")
+    ap.add_argument("--mount", choices=MOUNTS, default="z180",
+                    help="board orientation on the wrist; change this if a motion shows up mirrored")
     args = ap.parse_args()
 
+    mount, view = MOUNTS[args.mount], VIEWS[args.mount]
     bias = stream.gyro_bias_from_cal()
     filt = Madgwick()
     state = {"q": filt.q.copy(), "dev_t": None, "n": 0, "yaw0": 0.0}
@@ -127,7 +141,7 @@ def main():
     def update(_):
         drain()
         q = display_quat()
-        R = quat_to_matrix(q)
+        R = view @ quat_to_matrix(q) @ mount
         for poly, corners in meshes:
             pts = corners @ R.T
             poly.set_verts([pts[list(f)] for f in QUAD_FACES])
