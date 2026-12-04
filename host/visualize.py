@@ -5,7 +5,8 @@ Press 'z' to zero the heading (point your arm forward first).
   python visualize.py --sim --motion
 """
 import argparse
-import threading
+import multiprocessing as mp
+import queue
 import time
 
 import matplotlib.pyplot as plt
@@ -54,6 +55,10 @@ PIVOT = np.array([2.35, 0.0, 0.0])  # center of the band
 ARM = [(c - PIVOT, col) for c, col in build_arm()]
 
 
+def _stream_worker(rows, stop, sim, motion):
+    stream.run(on_row=lambda r: rows.put(tuple(r)), sim=sim, motion=motion, stop_event=stop)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sim", action="store_true")
@@ -63,21 +68,25 @@ def main():
     bias = stream.gyro_bias_from_cal()
     filt = Madgwick()
     state = {"q": filt.q.copy(), "dev_t": None, "n": 0, "yaw0": 0.0}
-    lock = threading.Lock()
-    stop = threading.Event()
 
-    def on_row(row):
-        dev_t = row[2]
-        dt = 0.01 if state["dev_t"] is None else ((dev_t - state["dev_t"]) % (1 << 32)) / 1e6
-        state["dev_t"] = dev_t
-        q = filt.update(np.array(row[6:9]) - bias, row[3:6], dt)
-        with lock:
-            state["q"] = q.copy()
-            state["n"] += 1
-
-    worker = threading.Thread(target=stream.run, kwargs=dict(
-        on_row=on_row, sim=args.sim, motion=args.motion, stop_event=stop), daemon=True)
+    # BLE runs in its own process: on macOS, CoreBluetooth in a background thread
+    # next to the matplotlib GUI loop can stall on connect.
+    rows = mp.Queue()
+    stop = mp.Event()
+    worker = mp.Process(target=_stream_worker, args=(rows, stop, args.sim, args.motion), daemon=True)
     worker.start()
+
+    def drain():
+        while True:
+            try:
+                row = rows.get_nowait()
+            except queue.Empty:
+                return
+            dev_t = row[2]
+            dt = 0.01 if state["dev_t"] is None else ((dev_t - state["dev_t"]) % (1 << 32)) / 1e6
+            state["dev_t"] = dev_t
+            state["q"] = filt.update(np.array(row[6:9]) - bias, row[3:6], dt).copy()
+            state["n"] += 1
 
     fig = plt.figure(figsize=(8, 7))
     ax = fig.add_subplot(projection="3d")
@@ -106,18 +115,17 @@ def main():
     title = fig.suptitle("", fontsize=12)
 
     def display_quat():
-        with lock:
-            q = state["q"].copy()
-            yaw0 = state["yaw0"]
+        q = state["q"].copy()
+        yaw0 = state["yaw0"]
         half = -np.radians(yaw0) / 2
         return quat_mult(np.array([np.cos(half), 0, 0, np.sin(half)]), q)
 
     def on_key(event):
         if event.key == "z":
-            with lock:
-                state["yaw0"] = euler_deg(state["q"])[2]
+            state["yaw0"] = euler_deg(state["q"])[2]
 
     def update(_):
+        drain()
         q = display_quat()
         R = quat_to_matrix(q)
         for poly, corners in meshes:
@@ -125,8 +133,7 @@ def main():
             poly.set_verts([pts[list(f)] for f in QUAD_FACES])
         now = time.time()
         if now - counter["t"] >= 1.0:
-            with lock:
-                n = state["n"]
+            n = state["n"]
             counter["hz"] = (n - counter["n"]) / (now - counter["t"])
             counter["t"], counter["n"] = now, n
         r, p, y = euler_deg(q)
@@ -138,6 +145,7 @@ def main():
     anim = FuncAnimation(fig, update, interval=33, blit=False, cache_frame_data=False)  # noqa: F841
     plt.show()
     stop.set()
+    worker.join(timeout=3)
 
 
 if __name__ == "__main__":
