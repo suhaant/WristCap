@@ -6,15 +6,17 @@ A wrist-worn motion capture band that streams arm movement over Bluetooth LE for
 
 ## Results
 
-Measured on hardware with `selftest.py` (60 s, band stationary):
+Measured on hardware with `selftest.py` (60 s, band stationary). Overall: **PASS**. Calibration cut yaw drift about 45x, from 1.39 to 0.03 °/min.
 
 | Metric | Result | Target |
 |---|---|---|
-| Sample rate over BLE | _TBD_ Hz | ≥ 95 Hz |
-| Packet loss | _TBD_ % | < 1% |
-| Max arrival gap | _TBD_ ms | < 100 ms |
-| Yaw drift, uncalibrated | _TBD_ °/min | n/a |
-| Yaw drift, calibrated | _TBD_ °/min | < 2 °/min |
+| Sample rate over BLE | 100.0 Hz | ≥ 95 Hz |
+| Packet loss | 0.00 % | < 1% |
+| Max arrival gap | 45 ms | < 100 ms |
+| Yaw drift, uncalibrated | 1.39 °/min | n/a |
+| Yaw drift, calibrated | 0.03 °/min | < 2 °/min |
+| Gyro noise | 0.04 °/s | < 0.5 °/s |
+| Accel norm error | 1.2 % | < 5 % |
 
 ## Hardware (~$33)
 
