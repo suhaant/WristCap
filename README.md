@@ -4,6 +4,12 @@ A wrist-worn motion capture band that streams arm movement over Bluetooth LE for
 
 ![tests](https://github.com/suhaant/wearable/actions/workflows/tests.yml/badge.svg)
 
+## Demo
+
+![WristCap demo: the 3D arm tracks the real wrist live over BLE](docs/demo.gif)
+
+Live hardware run: the band streams over BLE at 100 Hz and the 3D forearm mirrors the wrist. [Full-resolution video](docs/demo.mp4).
+
 ## Results
 
 Measured on hardware with `selftest.py` (60 s, band stationary). Overall: **PASS**. Calibration cut yaw drift about 45x, from 1.39 to 0.03 °/min.
@@ -27,6 +33,8 @@ Measured on hardware with `selftest.py` (60 s, band stationary). Overall: **PASS
 | STEMMA QT cable, 50 mm | 4399 |
 
 No soldering: the IMU plugs into the Feather's STEMMA QT port. Power from USB or a USB power bank. The firmware enables the Feather V2's STEMMA QT power pin automatically.
+
+**Mounting:** IMU on the back of the wrist, components facing out, with the sensor's x axis pointing toward the elbow. That is the visualizer's default (`--mount z180`). If you mount it differently and a motion shows up mirrored, try `--mount none` or `--mount x180`.
 
 ## How it works
 
@@ -70,6 +78,8 @@ pytest                                     # unit tests (no hardware)
 ```
 
 `selftest.py` exits with code 0 on PASS and 1 on FAIL, so it can gate a production line or a CI job.
+
+`host/data/samples/wrist_motion_10s.csv` is a 10 s recording from the real band (1,000 samples, 0% loss) with raw IMU data and the fused quaternion per sample.
 
 ## Next steps
 

@@ -3,6 +3,6 @@ __pycache__/
 .venv/
 host/calibration.json
 host/selftest_report.json
-host/data/
+host/data/*
 !host/data/samples/
 .DS_Store
